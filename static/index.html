@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GharStay — Cozy Family Homestays</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div id="navbar-root"></div>
+
+  <main class="container">
+    <section class="hero fade-in">
+      <div class="hero-card">
+        <div class="hero-top">
+          <div>
+            <div class="eyebrow">☕ Chai &amp; home-cooked meals included</div>
+            <h1>Feel at home with <em>warm local families</em> wherever you travel.</h1>
+            <p>
+              Dedicated private rooms with attached bathrooms inside lived-in family homes.
+              Tell us your city, dates, food preference, and language — GharStay thoughtfully ranks the cosiest matches.
+            </p>
+          </div>
+          <div class="hero-art">
+            <div class="hero-art-frame">
+              <div id="hero-svg-slot"></div>
+              <div class="hero-art-caption">
+                <span>Evening chai on the terrace</span>
+                <span>★ 5.0</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <form id="search-form" class="search-panel">
+          <div class="search-grid">
+            <div class="field">
+              <label for="city">City</label>
+              <input id="city" type="text" placeholder="Jaipur, Kochi..." />
+            </div>
+            <div class="field">
+              <label for="check_in">Check-in</label>
+              <input id="check_in" type="date" />
+            </div>
+            <div class="field">
+              <label for="check_out">Check-out</label>
+              <input id="check_out" type="date" />
+            </div>
+            <div class="field">
+              <label for="food_type">Food type</label>
+              <select id="food_type">
+                <option value="">Any kitchen</option>
+                <option value="veg">Pure Veg</option>
+                <option value="jain">Jain</option>
+                <option value="non-veg">Veg &amp; Non-Veg</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="language">Language</label>
+              <input id="language" type="text" placeholder="Hindi, Tamil..." />
+            </div>
+            <div class="field">
+              <label for="max_price">Max ₹ / night</label>
+              <input id="max_price" type="number" min="100" placeholder="1800" />
+            </div>
+            <button class="btn btn-primary" type="submit" style="height: 43px;">Find Stays</button>
+          </div>
+
+          <div class="search-footer">
+            <div class="mode-toggle">
+              <label style="font-weight: 700; color: var(--ink);">Results order:</label>
+              <select id="mode">
+                <option value="rank">Rank by best match (show all available)</option>
+                <option value="strict">Strict filter (hide non-matches)</option>
+              </select>
+            </div>
+            <button type="button" id="reset-btn" class="btn btn-secondary btn-sm">Clear filters</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <div class="quick-chips" aria-label="Quick filters">
+      <span class="chip-label">Explore:</span>
+      <button type="button" class="chip active" data-preset="all">All Homes</button>
+      <button type="button" class="chip" data-preset="jaipur">🏰 Jaipur</button>
+      <button type="button" class="chip" data-preset="kochi">🌴 Kochi</button>
+      <button type="button" class="chip" data-preset="bengaluru">🌿 Bengaluru</button>
+      <button type="button" class="chip" data-preset="varanasi">🪔 Varanasi</button>
+      <button type="button" class="chip" data-preset="veg">Pure Veg Kitchens</button>
+      <button type="button" class="chip" data-preset="jain">Pure Jain Kitchens</button>
+    </div>
+
+    <div class="section-head">
+      <div>
+        <h2 id="results-title">Homes ready to welcome you</h2>
+        <span class="muted" id="results-subtitle">Loading rooms...</span>
+      </div>
+    </div>
+
+    <section id="listings-grid" class="grid"></section>
+
+    <section class="promise-section">
+      <div class="promise-head">
+        <h2>Why travellers choose GharStay</h2>
+        <p class="muted" style="margin: 0;">Simple comforts, real family warmth, and calm booking rules built in.</p>
+      </div>
+      <div class="promise-grid">
+        <div class="promise-card">
+          <div class="promise-icon">🏡</div>
+          <h3>Private room, real home</h3>
+          <p>Every listing is a dedicated bedroom with an attached bathroom inside a welcoming local family's home.</p>
+        </div>
+        <div class="promise-card">
+          <div class="promise-icon">🍲</div>
+          <h3>Cooked with love</h3>
+          <p>Filter for pure veg, Jain (no onion/garlic), or home-style non-veg kitchens matching your comfort.</p>
+        </div>
+        <div class="promise-card">
+          <div class="promise-icon">🗓️</div>
+          <h3>No double-bookings, ever</h3>
+          <p>Our booking engine automatically blocks overlapping dates so your confirmed stay is always yours.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="footer-root"></div>
+
+  <script src="/static/app.js"></script>
+  <script>
+    renderNavbar("/");
+    renderFooter();
+    document.getElementById("hero-svg-slot").innerHTML = heroIllustrationSvg();
+
+    const form = document.getElementById("search-form");
+    const grid = document.getElementById("listings-grid");
+    const subtitle = document.getElementById("results-subtitle");
+    const titleEl = document.getElementById("results-title");
+    const resetBtn = document.getElementById("reset-btn");
+    const chips = document.querySelectorAll(".chip");
+
+    function setActiveChip(key) {
+      chips.forEach((chip) => {
+        chip.classList.toggle("active", chip.dataset.preset === key);
+      });
+    }
+
+    chips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const preset = chip.dataset.preset;
+        setActiveChip(preset);
+        form.reset();
+        if (preset === "jaipur") document.getElementById("city").value = "Jaipur";
+        if (preset === "kochi") document.getElementById("city").value = "Kochi";
+        if (preset === "bengaluru") document.getElementById("city").value = "Bengaluru";
+        if (preset === "varanasi") document.getElementById("city").value = "Varanasi";
+        if (preset === "veg") document.getElementById("food_type").value = "veg";
+        if (preset === "jain") document.getElementById("food_type").value = "jain";
+        if (preset !== "all") {
+          document.getElementById("mode").value = "strict";
+        }
+        loadListings();
+      });
+    });
+
+    async function loadListings() {
+      const city = document.getElementById("city").value.trim();
+      const checkIn = document.getElementById("check_in").value;
+      const checkOut = document.getElementById("check_out").value;
+      const foodType = document.getElementById("food_type").value;
+      const language = document.getElementById("language").value.trim();
+      const maxPrice = document.getElementById("max_price").value.trim();
+      const mode = document.getElementById("mode").value;
+
+      const params = new URLSearchParams();
+      if (city) params.set("city", city);
+      if (checkIn) params.set("check_in", checkIn);
+      if (checkOut) params.set("check_out", checkOut);
+      if (foodType) params.set("food_type", foodType);
+      if (language) params.set("language", language);
+      if (maxPrice) params.set("max_price", maxPrice);
+      params.set("mode", mode);
+
+      const hasPrefs = Boolean(city || foodType || language || maxPrice);
+      grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;">Warming up the kettle and finding welcoming homes...</div>`;
+
+      try {
+        const listings = await apiFetch(`/api/listings?${params.toString()}`);
+
+        titleEl.textContent = hasPrefs
+          ? (mode === "rank" ? "Best matches for your preferences" : "Hand-picked matching homes")
+          : "Homes ready to welcome you";
+
+        subtitle.textContent = `${listings.length} cozy room${listings.length === 1 ? "" : "s"} available`
+          + (checkIn && checkOut ? ` for ${checkIn} → ${checkOut}` : "");
+
+        if (listings.length === 0) {
+          grid.innerHTML = `
+            <div class="empty-state" style="grid-column: 1 / -1;">
+              <h3>No rooms matched those filters</h3>
+              <p>Try switching to <strong>Rank by best match</strong> or picking slightly different dates.</p>
+            </div>
+          `;
+          return;
+        }
+
+        grid.innerHTML = listings.map((item, idx) => {
+          const ratingHtml = item.review_count > 0
+            ? `<span class="rating">★ ${item.avg_rating} (${item.review_count})</span>`
+            : `<span class="muted" style="font-size:0.82rem; font-weight: 600;">New stay</span>`;
+
+          const reasonsHtml = hasPrefs && item.match_reasons && item.match_reasons.length > 0
+            ? item.match_reasons.map((r) => `<span class="badge badge-reason">${escapeHtml(r)}</span>`).join("")
+            : "";
+
+          const scoreHtml = hasPrefs
+            ? `<span class="score-pill">${item.match_score}% match</span>`
+            : "";
+
+          const queryDates = checkIn && checkOut
+            ? `?check_in=${encodeURIComponent(checkIn)}&check_out=${encodeURIComponent(checkOut)}`
+            : "";
+
+          return `
+            <a class="card fade-in" style="animation-delay: ${Math.min(idx * 45, 300)}ms" href="/listing/${item.id}${queryDates}">
+              <div class="card-banner">
+                ${citySceneSvg(item.city, item.id)}
+                <div class="card-banner-overlay">
+                  <div class="card-banner-top">
+                    <span class="city-pill">📍 ${escapeHtml(item.city)}</span>
+                    ${scoreHtml}
+                  </div>
+                  <div class="banner-host">Hosted by ${escapeHtml(item.host_name)}</div>
+                </div>
+              </div>
+              <div class="card-body">
+                <h3 class="card-title">${escapeHtml(item.title)}</h3>
+                <p class="card-desc">${escapeHtml(item.description)}</p>
+                <div class="tags">
+                  ${foodBadgeHtml(item.food_type)}
+                  <span class="badge badge-neutral">🗣 ${escapeHtml(item.languages)}</span>
+                </div>
+                ${reasonsHtml ? `<div class="tags">${reasonsHtml}</div>` : ""}
+                <div class="card-footer">
+                  <div class="price">${formatPrice(item.price_per_night)} <span>/ night</span></div>
+                  ${ratingHtml}
+                </div>
+              </div>
+            </a>
+          `;
+        }).join("");
+      } catch (err) {
+        showToast(err.message, "error");
+        grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      setActiveChip("");
+      loadListings();
+    });
+
+    document.getElementById("mode").addEventListener("change", loadListings);
+
+    resetBtn.addEventListener("click", () => {
+      form.reset();
+      setActiveChip("all");
+      loadListings();
+    });
+
+    loadListings();
+  </script>
+</body>
+</html>

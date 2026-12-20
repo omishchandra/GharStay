@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Host Dashboard — GharStay</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div id="navbar-root"></div>
+
+  <main class="container fade-in" style="padding-top: 28px; padding-bottom: 60px;">
+    <div id="guard-msg"></div>
+    <div id="host-content" style="display: none;">
+      <div class="section-head" style="margin-top: 0;">
+        <div>
+          <h1 style="margin: 0; font-size: 2rem;">Host Dashboard</h1>
+          <span class="muted">Welcome guests into your family home and manage stay requests.</span>
+        </div>
+      </div>
+
+      <div id="host-stats" class="stats-row"></div>
+
+      <section style="margin-bottom: 36px;">
+        <h2 style="margin: 0 0 14px;">Incoming Booking Requests</h2>
+        <div id="host-bookings" class="stack"></div>
+      </section>
+
+      <div class="detail-layout" style="padding: 0;">
+        <section>
+          <h2 style="margin: 0 0 14px;">My Listed Rooms</h2>
+          <div id="host-listings" class="stack"></div>
+        </section>
+
+        <aside class="panel">
+          <h2 style="margin-top: 0;">List a New Room</h2>
+          <form id="listing-form" class="stack">
+            <div class="field">
+              <label for="l-title">Room Title</label>
+              <input id="l-title" required minlength="4" placeholder="e.g. Sunlit Balcony Room in Indiranagar" />
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="l-city">City</label>
+                <input id="l-city" required minlength="2" placeholder="e.g. Jaipur" />
+              </div>
+              <div class="field">
+                <label for="l-price">Price / night (₹)</label>
+                <input id="l-price" type="number" required min="100" max="50000" placeholder="1500" />
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="l-food">Kitchen Type</label>
+                <select id="l-food" required>
+                  <option value="veg">Pure Veg</option>
+                  <option value="jain">Jain</option>
+                  <option value="non-veg">Veg &amp; Non-Veg</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="l-langs">Languages Spoken</label>
+                <input id="l-langs" required placeholder="Hindi, English, Marathi" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="l-amenities">Included Highlights</label>
+              <input id="l-amenities" value="Private room, Attached bathroom, Home-cooked meals" />
+            </div>
+            <div class="field">
+              <label for="l-desc">Story &amp; Description</label>
+              <textarea id="l-desc" required minlength="10" placeholder="Tell guests about your family, room, neighborhood, and signature home meals..."></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Publish Homestay</button>
+          </form>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <div id="footer-root"></div>
+
+  <script src="/static/app.js"></script>
+  <script>
+    renderNavbar("/host");
+    renderFooter();
+
+    const user = getUser();
+    const guardMsg = document.getElementById("guard-msg");
+    const hostContent = document.getElementById("host-content");
+
+    if (!user || user.role !== "host") {
+      guardMsg.innerHTML = `
+        <div class="empty-state">
+          <h2>Host access required</h2>
+          <p>Please sign in with a <strong>host</strong> account (or try the demo host Anita).</p>
+          <a href="/auth" class="btn btn-primary">Go to Login</a>
+        </div>
+      `;
+    } else {
+      hostContent.style.display = "block";
+      loadHostData();
+    }
+
+    async function loadHostData() {
+      const [bookings, listings] = await Promise.all([loadBookings(), loadListings()]);
+      const pending = bookings.filter((b) => b.status === "pending").length;
+      const accepted = bookings.filter((b) => b.status === "accepted").length;
+      document.getElementById("host-stats").innerHTML = `
+        <div class="stat-card">
+          <div class="stat-label">Your Rooms</div>
+          <div class="stat-value">${listings.length}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Pending Requests</div>
+          <div class="stat-value" style="color: var(--honey);">${pending}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Confirmed Stays</div>
+          <div class="stat-value" style="color: var(--sage);">${accepted}</div>
+        </div>
+      `;
+    }
+
+    async function loadBookings() {
+      const box = document.getElementById("host-bookings");
+      try {
+        const bookings = await apiFetch("/api/host/bookings");
+        if (bookings.length === 0) {
+          box.innerHTML = `<div class="empty-state">No booking requests yet. Your warm welcome will attract guests soon!</div>`;
+          return [];
+        }
+        box.innerHTML = bookings.map((b) => {
+          const conflictBanner = b.conflicts_with_accepted
+            ? `<div class="alert alert-danger">⚠ Date overlap warning: another confirmed stay already uses these dates. Accepting is blocked automatically.</div>`
+            : "";
+
+          const actions = b.status === "pending"
+            ? `
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button class="btn btn-accept btn-sm" onclick="decide(${b.id}, 'accept')">Accept</button>
+                <button class="btn btn-danger btn-sm" onclick="decide(${b.id}, 'decline')">Decline</button>
+              </div>
+            `
+            : "";
+
+          return `
+            <div class="row-card ${b.conflicts_with_accepted ? "conflict" : ""}">
+              <div style="flex: 1; min-width: 240px;">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px;">
+                  <strong class="serif" style="font-size: 1.08rem;">${escapeHtml(b.listing_title)}</strong>
+                  ${statusBadgeHtml(b.status)}
+                </div>
+                <div class="muted">
+                  Guest: <strong>${escapeHtml(b.guest_name)}</strong> (${escapeHtml(b.guest_email)}) ·
+                  <strong>${escapeHtml(b.check_in)} → ${escapeHtml(b.check_out)}</strong> ·
+                  ${b.guests_count} guest${b.guests_count === 1 ? "" : "s"} ·
+                  <strong>${formatPrice(b.total_price)}</strong>
+                </div>
+                ${b.guest_note ? `<div style="margin-top: 8px; font-size: 0.9rem; color: var(--ink-soft);">“${escapeHtml(b.guest_note)}”</div>` : ""}
+                ${conflictBanner}
+              </div>
+              ${actions}
+            </div>
+          `;
+        }).join("");
+        return bookings;
+      } catch (err) {
+        showToast(err.message, "error");
+        box.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+        return [];
+      }
+    }
+
+    async function loadListings() {
+      const box = document.getElementById("host-listings");
+      try {
+        const listings = await apiFetch("/api/host/listings");
+        if (listings.length === 0) {
+          box.innerHTML = `<div class="empty-state">You haven't listed a room yet. Use the form on the right!</div>`;
+          return [];
+        }
+        box.innerHTML = listings.map((l) => `
+          <div class="row-card">
+            <div style="flex: 1; min-width: 220px;">
+              <strong><a href="/listing/${l.id}" class="serif" style="font-size: 1.1rem; text-decoration: underline;">${escapeHtml(l.title)}</a></strong>
+              <div class="muted" style="margin: 4px 0 9px;">
+                📍 ${escapeHtml(l.city)} · ${formatPrice(l.price_per_night)} / night
+                ${l.review_count > 0 ? ` · ★ ${l.avg_rating} (${l.review_count})` : ""}
+              </div>
+              <div class="tags">
+                ${foodBadgeHtml(l.food_type)}
+                <span class="badge badge-neutral">🗣 ${escapeHtml(l.languages)}</span>
+                ${l.pending_requests > 0 ? `<span class="badge badge-pending">${l.pending_requests} pending</span>` : ""}
+              </div>
+            </div>
+            <button class="btn btn-danger btn-sm" onclick="removeListing(${l.id})">Delete</button>
+          </div>
+        `).join("");
+        return listings;
+      } catch (err) {
+        box.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+        return [];
+      }
+    }
+
+    window.decide = async function(bookingId, decision) {
+      try {
+        await apiFetch(`/api/bookings/${bookingId}/decision`, {
+          method: "POST",
+          body: JSON.stringify({ decision }),
+        });
+        showToast(`Booking ${decision === "accept" ? "accepted" : "declined"}.`, "success");
+        loadHostData();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    };
+
+    window.removeListing = async function(listingId) {
+      if (!confirm("Delete this listing and its bookings?")) return;
+      try {
+        await apiFetch(`/api/listings/${listingId}`, { method: "DELETE" });
+        showToast("Listing deleted.", "success");
+        loadHostData();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    };
+
+    document.getElementById("listing-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await apiFetch("/api/listings", {
+          method: "POST",
+          body: JSON.stringify({
+            title: document.getElementById("l-title").value.trim(),
+            city: document.getElementById("l-city").value.trim(),
+            price_per_night: Number(document.getElementById("l-price").value),
+            food_type: document.getElementById("l-food").value,
+            languages: document.getElementById("l-langs").value.trim(),
+            amenities: document.getElementById("l-amenities").value.trim(),
+            description: document.getElementById("l-desc").value.trim(),
+          }),
+        });
+        showToast("Room published! Guests can now find it.", "success");
+        e.target.reset();
+        document.getElementById("l-amenities").value = "Private room, Attached bathroom, Home-cooked meals";
+        loadHostData();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+  </script>
+</body>
+</html>

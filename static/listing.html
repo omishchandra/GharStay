@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Homestay Details — GharStay</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div id="navbar-root"></div>
+
+  <main class="container">
+    <div style="padding-top: 22px;">
+      <a href="/" class="btn btn-secondary btn-sm">← Back to all stays</a>
+    </div>
+
+    <div id="detail-root" class="detail-layout fade-in">
+      <div class="panel">Preparing room details...</div>
+    </div>
+  </main>
+
+  <div id="footer-root"></div>
+
+  <script src="/static/app.js"></script>
+  <script>
+    renderNavbar("/");
+    renderFooter();
+
+    const parts = window.location.pathname.split("/").filter(Boolean);
+    const listingId = parts[parts.length - 1];
+    const urlParams = new URLSearchParams(window.location.search);
+    const prefillIn = urlParams.get("check_in") || "";
+    const prefillOut = urlParams.get("check_out") || "";
+    const root = document.getElementById("detail-root");
+
+    async function loadDetail() {
+      try {
+        const item = await apiFetch(`/api/listings/${listingId}`);
+        document.title = `${item.title} — GharStay`;
+        const user = getUser();
+
+        const amenitiesHtml = item.amenities
+          .split(",")
+          .map((a) => `<span class="badge badge-neutral">✓ ${escapeHtml(a.trim())}</span>`)
+          .join("");
+
+        const bookedHtml = item.booked_ranges.length > 0
+          ? item.booked_ranges
+              .map((b) => `<span class="booked-chip">🗓 ${escapeHtml(b.check_in)} → ${escapeHtml(b.check_out)}</span>`)
+              .join("")
+          : `<span class="muted">No confirmed bookings yet — every date is currently open!</span>`;
+
+        const reviewsHtml = item.reviews.length > 0
+          ? item.reviews.map((r) => `
+              <div class="review-item">
+                <div class="review-meta">
+                  <div class="review-author">
+                    <span class="avatar avatar-lg">${escapeHtml(initialsOf(r.guest_name))}</span>
+                    <div>
+                      <strong>${escapeHtml(r.guest_name)}</strong>
+                      <div class="muted" style="font-size: 0.78rem;">Verified family stay</div>
+                    </div>
+                  </div>
+                  <span class="rating">${starsText(r.rating)} ${r.rating}/5</span>
+                </div>
+                <p style="margin: 6px 0 0; color: var(--ink-soft);">“${escapeHtml(r.comment)}”</p>
+              </div>
+            `).join("")
+          : `<p class="muted" style="margin-bottom: 0;">No reviews yet. Be the first guest to share your experience!</p>`;
+
+        let bookingActionHtml = "";
+        if (!user) {
+          bookingActionHtml = `
+            <div class="alert alert-info">
+              Please log in as a <strong>guest</strong> to send a booking request to ${escapeHtml(item.host_name)}'s family.
+            </div>
+            <a href="/auth" class="btn btn-primary" style="width: 100%; margin-top: 14px;">Log in to request stay</a>
+          `;
+        } else if (user.role !== "guest") {
+          bookingActionHtml = `
+            <div class="alert alert-info">
+              You are signed in as a <strong>host</strong>. Switch to a guest account to send booking requests.
+            </div>
+          `;
+        } else {
+          bookingActionHtml = `
+            <form id="booking-form" class="stack" style="margin-top: 16px;">
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="b-in">Check-in</label>
+                  <input id="b-in" type="date" required value="${escapeHtml(prefillIn)}" />
+                </div>
+                <div class="field">
+                  <label for="b-out">Check-out</label>
+                  <input id="b-out" type="date" required value="${escapeHtml(prefillOut)}" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="b-guests">Guests</label>
+                <select id="b-guests">
+                  <option value="1">1 guest</option>
+                  <option value="2">2 guests</option>
+                  <option value="3">3 guests</option>
+                  <option value="4">4 guests</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="b-note">Note for host family (optional)</label>
+                <textarea id="b-note" placeholder="Share your arrival time, tea preference, or dietary notes..."></textarea>
+              </div>
+              <div id="price-summary" class="price-summary" style="display: none;">
+                <span id="summary-nights"></span>
+                <span id="summary-total"></span>
+              </div>
+              <div id="booking-msg"></div>
+              <button class="btn btn-primary" type="submit">Send Booking Request</button>
+              <div class="muted" style="font-size: 0.8rem; text-align: center;">
+                You won't be charged — the host will review and confirm your dates.
+              </div>
+            </form>
+          `;
+        }
+
+        root.innerHTML = `
+          <div>
+            <div class="detail-hero">
+              ${citySceneSvg(item.city, item.id)}
+              <div class="detail-hero-overlay">
+                <span class="city-pill">📍 ${escapeHtml(item.city)}</span>
+                <h1>${escapeHtml(item.title)}</h1>
+                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; opacity: 0.94; font-weight: 600;">
+                  <span>Hosted by ${escapeHtml(item.host_name)}</span>
+                  <span>·</span>
+                  <span>${item.review_count > 0 ? `★ ${item.avg_rating} (${item.review_count} review${item.review_count === 1 ? "" : "s"})` : "New family stay"}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel" style="margin-bottom: 20px;">
+              <h2 style="margin-top: 0;">About this family home</h2>
+              <p style="color: var(--ink-soft); font-size: 1rem;">${escapeHtml(item.description)}</p>
+              <div class="tags" style="margin: 16px 0;">
+                ${foodBadgeHtml(item.food_type)}
+                <span class="badge badge-neutral">🗣 Languages: ${escapeHtml(item.languages)}</span>
+              </div>
+              <h3 style="margin: 20px 0 6px; font-size: 1.05rem;">Included with your stay</h3>
+              <div class="amenity-list">${amenitiesHtml}</div>
+            </div>
+
+            <div class="panel" style="margin-bottom: 20px;">
+              <h3 style="margin: 0 0 6px;">Already booked dates</h3>
+              <p class="muted" style="margin: 0 0 10px; font-size: 0.88rem;">
+                Overlapping confirmed stays are automatically blocked. Checking in on another guest's check-out morning is allowed!
+              </p>
+              <div>${bookedHtml}</div>
+            </div>
+
+            <div class="panel">
+              <h2 style="margin-top: 0;">Guest stories &amp; reviews (${item.review_count})</h2>
+              ${reviewsHtml}
+            </div>
+          </div>
+
+          <aside class="panel" style="position: sticky; top: 88px;">
+            <div style="display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px dashed var(--border-strong);">
+              <div class="price" style="font-size: 1.65rem;">
+                ${formatPrice(item.price_per_night)} <span>/ night</span>
+              </div>
+              <span class="badge badge-veg">Meals included</span>
+            </div>
+            ${bookingActionHtml}
+          </aside>
+        `;
+
+        const form = document.getElementById("booking-form");
+        if (form) {
+          const inEl = document.getElementById("b-in");
+          const outEl = document.getElementById("b-out");
+          const summaryEl = document.getElementById("price-summary");
+          const nightsEl = document.getElementById("summary-nights");
+          const totalEl = document.getElementById("summary-total");
+          const msgEl = document.getElementById("booking-msg");
+
+          function updateSummary() {
+            const nights = countNights(inEl.value, outEl.value);
+            if (nights > 0) {
+              summaryEl.style.display = "flex";
+              nightsEl.textContent = `${formatPrice(item.price_per_night)} × ${nights} night${nights === 1 ? "" : "s"}`;
+              totalEl.textContent = formatPrice(nights * item.price_per_night);
+            } else {
+              summaryEl.style.display = "none";
+            }
+          }
+
+          inEl.addEventListener("change", updateSummary);
+          outEl.addEventListener("change", updateSummary);
+          updateSummary();
+
+          form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            msgEl.innerHTML = "";
+            try {
+              const created = await apiFetch("/api/bookings", {
+                method: "POST",
+                body: JSON.stringify({
+                  listing_id: Number(listingId),
+                  check_in: inEl.value,
+                  check_out: outEl.value,
+                  guests_count: Number(document.getElementById("b-guests").value),
+                  guest_note: document.getElementById("b-note").value.trim(),
+                }),
+              });
+              msgEl.innerHTML = `
+                <div class="alert alert-success">
+                  Request sent! Total: ${formatPrice(created.total_price)} (${created.nights} nights).
+                  <a href="/bookings" style="text-decoration: underline;">View My Bookings</a>
+                </div>
+              `;
+              showToast("Booking request sent to host!", "success");
+              form.reset();
+              updateSummary();
+            } catch (err) {
+              msgEl.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+              showToast(err.message, "error");
+            }
+          });
+        }
+      } catch (err) {
+        root.innerHTML = `<div class="panel alert alert-danger" style="grid-column: 1 / -1;">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    loadDetail();
+  </script>
+</body>
+</html>

@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Bookings — GharStay</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div id="navbar-root"></div>
+
+  <main class="container fade-in" style="padding-top: 28px; padding-bottom: 60px;">
+    <div id="guard-msg"></div>
+    <div id="guest-content" style="display: none;">
+      <div class="section-head" style="margin-top: 0;">
+        <div>
+          <h1 style="margin: 0; font-size: 2rem;">My Bookings</h1>
+          <span class="muted">Track your stay requests and share warm notes after accepted stays.</span>
+        </div>
+        <a href="/" class="btn btn-primary btn-sm">Find another stay</a>
+      </div>
+
+      <div id="bookings-list" class="stack"></div>
+    </div>
+  </main>
+
+  <div id="footer-root"></div>
+
+  <script src="/static/app.js"></script>
+  <script>
+    renderNavbar("/bookings");
+    renderFooter();
+
+    const user = getUser();
+    const guardMsg = document.getElementById("guard-msg");
+    const guestContent = document.getElementById("guest-content");
+
+    if (!user || user.role !== "guest") {
+      guardMsg.innerHTML = `
+        <div class="empty-state">
+          <h2>Guest access required</h2>
+          <p>Please sign in with a <strong>guest</strong> account (or try the demo guest Priya).</p>
+          <a href="/auth" class="btn btn-primary">Go to Login</a>
+        </div>
+      `;
+    } else {
+      guestContent.style.display = "block";
+      loadBookings();
+    }
+
+    async function loadBookings() {
+      const box = document.getElementById("bookings-list");
+      try {
+        const bookings = await apiFetch("/api/bookings/my");
+        if (bookings.length === 0) {
+          box.innerHTML = `
+            <div class="empty-state">
+              <h3>No stay requests yet</h3>
+              <p>Explore family homes across India and send your first booking request!</p>
+              <a href="/" class="btn btn-primary">Explore Stays</a>
+            </div>
+          `;
+          return;
+        }
+
+        box.innerHTML = bookings.map((b) => {
+          let reviewSection = "";
+          if (b.status === "accepted" && b.review_id) {
+            reviewSection = `
+              <div class="alert alert-success" style="font-weight: 500;">
+                <strong>Your review (${starsText(b.review_rating)}):</strong> “${escapeHtml(b.review_comment)}”
+              </div>
+            `;
+          } else if (b.status === "accepted" && !b.review_id) {
+            reviewSection = `
+              <form class="review-form" data-booking-id="${b.id}" style="margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--border-strong); display: flex; flex-direction: column; gap: 10px; width: 100%;">
+                <strong style="font-size: 0.94rem;">Share a review for ${escapeHtml(b.host_name)}'s home</strong>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label>Rating</label>
+                    <select name="rating" required>
+                      <option value="5">5 — Felt just like home</option>
+                      <option value="4">4 — Very warm &amp; cozy</option>
+                      <option value="3">3 — Good stay</option>
+                      <option value="2">2 — Fair</option>
+                      <option value="1">1 — Needs improvement</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label>Your note</label>
+                    <input name="comment" required minlength="5" placeholder="How was the room and home-cooked food?" />
+                  </div>
+                </div>
+                <div>
+                  <button type="submit" class="btn btn-primary btn-sm">Submit Review</button>
+                </div>
+              </form>
+            `;
+          }
+
+          return `
+            <div class="row-card" style="flex-direction: column; align-items: stretch;">
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+                <div>
+                  <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px;">
+                    <strong><a href="/listing/${b.listing_id}" class="serif" style="font-size: 1.15rem; text-decoration: underline;">${escapeHtml(b.listing_title)}</a></strong>
+                    ${statusBadgeHtml(b.status)}
+                    ${foodBadgeHtml(b.listing_food_type)}
+                  </div>
+                  <div class="muted">
+                    📍 ${escapeHtml(b.listing_city)} · Hosted by ${escapeHtml(b.host_name)} ·
+                    <strong>${escapeHtml(b.check_in)} → ${escapeHtml(b.check_out)}</strong> ·
+                    ${b.guests_count} guest${b.guests_count === 1 ? "" : "s"}
+                  </div>
+                </div>
+                <div class="price">${formatPrice(b.total_price)}</div>
+              </div>
+              ${reviewSection}
+            </div>
+          `;
+        }).join("");
+
+        document.querySelectorAll(".review-form").forEach((form) => {
+          form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const bookingId = Number(form.dataset.bookingId);
+            const rating = Number(form.rating.value);
+            const comment = form.comment.value.trim();
+            try {
+              await apiFetch("/api/reviews", {
+                method: "POST",
+                body: JSON.stringify({ booking_id: bookingId, rating, comment }),
+              });
+              showToast("Thank you for sharing your review!", "success");
+              loadBookings();
+            } catch (err) {
+              showToast(err.message, "error");
+            }
+          });
+        });
+      } catch (err) {
+        box.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+      }
+    }
+  </script>
+</body>
+</html>
